@@ -117,10 +117,6 @@
       var pg = proj(ORIG);
       svg.append("circle").attr("cx", pg[0]).attr("cy", pg[1]).attr("r", 4).style("fill", "var(--blue)").style("stroke", "var(--bg)").attr("stroke-width", 1.5);
       svg.append("text").attr("class", "lab").attr("x", pg[0] - 4).attr("y", pg[1] + 20).text("Golfo del Messico");
-      svg.append("g").selectAll("text").data(flows).join("text").attr("class", "lab").style("font-size", "13px")
-        .attr("x", function (f) { return proj(AXY[f.d.c])[0] + (f.d.c === "Americhe" ? 0 : 0); }).attr("y", function (f) { var y = proj(AXY[f.d.c])[1]; return f.d.c === "Europa" ? y - 46 : f.d.c === "Asia" ? y - 34 : f.d.c === "Americhe" ? y + 30 : y + 40; })
-        .attr("text-anchor", function (f) { return f.d.c === "Asia" ? "end" : "middle"; })
-        .each(function (f) { var t = d3.select(this); t.append("tspan").text(f.d.c + " "); t.append("tspan").attr("class", "v").text(fmt(f.d.t, 1)); });
       fl.on("pointerenter pointermove pointerdown", function (ev, f) {
         var bb = host.getBoundingClientRect(), top3 = rows.filter(function (r) { return grp(r.c) === f.k; }).slice(0, 3);
         tip.show(R.tipHTML({ title: f.r.n, value: fmt(f.v, 1), unit: "mld m³", rows: [["Quota sul totale", fmt(f.v / total * 100, 0) + "%"]].concat(top3.map(function (r) { return [IT[r.c], fmt(r.t, 1)]; })) }), ev.clientX - bb.left, ev.clientY - bb.top);
