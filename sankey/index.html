@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dal terminale americano al paese europeo: il GNL nel 2026 – Radar QN</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,400;6..72,700&display=swap">
+<link rel="stylesheet" href="../assets/radar.css">
+<script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
+<script src="https://cdn.jsdelivr.net/npm/d3-sankey@0.12"></script>
+<script src="../assets/radar.js"></script>
+<style>
+  .lab { font-size: 12.5px; fill: var(--text); font-weight: 600; }
+  .lab .v { font-weight: 400; fill: var(--muted); }
+  .colh { font-size: 11px; fill: var(--muted); text-transform: uppercase; letter-spacing: .04em; font-weight: 600; }
+  .lk { transition: opacity .15s; }
+</style>
+</head>
+<body>
+<main class="radar">
+  <header>
+    <h1 class="r-title">Dal terminale al paese<br>Chi spedisce il gas, chi lo riceve</h1>
+    <p class="r-sub">Esportazioni di gas naturale liquefatto (GNL) dagli Stati Uniti verso l'Europa, gennaio–settembre 2026, miliardi di metri cubi</p>
+  </header>
+
+  <div class="r-big" id="big" aria-hidden="true">
+    <span class="r-big__num" id="big-num">&nbsp;</span>
+    <span class="r-big__label" id="big-label"></span>
+  </div>
+
+  <figure class="r-chart" id="sk">
+    <p class="r-chart__head">Terminali di esportazione e paesi di destinazione</p>
+    <p class="r-chart__sub">Lo spessore dei flussi è proporzionale ai volumi. Passa sopra un flusso per il dettaglio</p>
+  </figure>
+
+  <footer class="r-foot">
+    <span>Fonte: US Department of Energy, Natural Gas Imports and Exports Monthly (ottobre 2026), dati per carico. Europa = Ue, Regno Unito e Turchia; 1 miliardo di piedi cubi = 0,0283 miliardi di m³</span>
+    <span>Elaborazione Radar – QN</span>
+  </footer>
+</main>
+<script>
+(function () {
+  var R = Radar, fmt = R.fmt;
+  var NAMES = { "Netherlands": "Paesi Bassi", "Italy": "Italia", "France": "Francia", "Spain": "Spagna", "Germany": "Germania", "United Kingdom": "Regno Unito", "Poland": "Polonia", "Turkiye": "Turchia", "Belgium": "Belgio", "Greece": "Grecia", "Portugal": "Portogallo", "Croatia": "Croazia", "Lithuania": "Lituania", "Finland": "Finlandia", "Malta": "Malta" };
+  var ATL = ["Cove Point", "Elba Island"];
+
+  R.loadCSV("../data/flussi-terminali-paesi-2026.csv").then(function (rows) {
+    var links = rows.map(function (r) { return { s: "T:" + r["Terminale"], t: "P:" + r["Paese"], value: R.num(r["Miliardi di m3"]), term: r["Terminale"], c: r["Paese"] }; }).filter(function (l) { return l.value > 0; });
+    var total = d3.sum(links, function (l) { return l.value; });
+    var byC = d3.rollup(links, function (v) { return d3.sum(v, function (l) { return l.value; }); }, function (l) { return l.c; });
+    var byT = d3.rollup(links, function (v) { return d3.sum(v, function (l) { return l.value; }); }, function (l) { return l.term; });
+    var topC = Array.from(byC).sort(function (a, b) { return b[1] - a[1]; })[0];
+    var topT = Array.from(byT).sort(function (a, b) { return b[1] - a[1]; });
+    var top2 = topT[0][1] + topT[1][1];
+
+    d3.select("#big-label").text("miliardi di m³ di GNL americano verso l'Europa in nove mesi. Sabine Pass e Plaquemines, in Louisiana, ne spediscono da soli il " + fmt(top2 / total * 100, 0) + "%");
+    var bigNum = d3.select("#big-num"), f1 = function (v) { return fmt(v, 1); };
+    if (R.reduced) bigNum.text(f1(total));
+    else { bigNum.text(f1(0)); R.onFirstView(document.getElementById("big"), function () { R.countUp(bigNum, total, f1, "play"); }); }
+
+    var host = document.getElementById("sk");
+    var tip = R.tooltip(host);
+    R.dismissOutside(host, function () { tip.hide(); d3.select(host).selectAll(".lk").style("opacity", 0.5); });
+
+    R.responsive(host, function (W, phase) {
+      var narrow = R.isNarrow(W);
+      var ml = narrow ? 84 : 118, mr = narrow ? 96 : 120, top = 22, H = narrow ? 600 : 560;
+      d3.select(host).select("svg").remove();
+      var svg = d3.select(host).append("svg").attr("width", W).attr("height", H).attr("viewBox", "0 0 " + W + " " + H)
+        .attr("role", "img").attr("aria-label", "Diagramma di Sankey dei terminali di GNL americani verso i paesi europei, 2026: " + fmt(total, 1) + " miliardi di metri cubi, primo paese " + NAMES[topC[0]]);
+      svg.append("title").text("Flussi di GNL dai terminali americani ai paesi europei, gennaio–settembre 2026");
+
+      var nodesMap = {}, nodes = [];
+      links.forEach(function (l) { [l.s, l.t].forEach(function (id) { if (!nodesMap[id]) { nodesMap[id] = { id: id, name: id.slice(2), side: id[0] }; nodes.push(nodesMap[id]); } }); });
+      var graph = d3.sankey().nodeId(function (d) { return d.id; }).nodeWidth(10).nodePadding(narrow ? 9 : 11).nodeAlign(d3.sankeyJustify)
+        .nodeSort(function (a, b) { return b.value - a.value; }).extent([[ml, top], [W - mr, H - 4]])({
+          nodes: nodes.map(function (n) { return Object.assign({}, n); }),
+          links: links.map(function (l) { return { source: l.s, target: l.t, value: l.value, term: l.term, c: l.c }; })
+        });
+
+      svg.append("text").attr("class", "colh").attr("x", ml - 8).attr("y", 10).attr("text-anchor", "end").text("Terminale");
+      svg.append("text").attr("class", "colh").attr("x", W - mr + 18).attr("y", 10).text("Paese");
+
+      var isTopC = function (n) { return n.id === "P:" + topC[0]; };
+      var linkCol = function (l) { return l.c === topC[0] && ATL.indexOf(l.term) < 0 ? "var(--red)" : (ATL.indexOf(l.term) >= 0 ? "var(--grey-3)" : "var(--blue)"); };
+      var lk = svg.append("g").attr("fill", "none").selectAll("path").data(graph.links).join("path").attr("class", "lk")
+        .attr("d", d3.sankeyLinkHorizontal()).style("stroke", linkCol).attr("stroke-width", function (d) { return Math.max(1, d.width); }).style("opacity", 0.5);
+      if (phase === "pre") lk.style("opacity", 0);
+      if (phase === "play") lk.style("opacity", 0).transition().duration(R.DUR + 300).ease(R.EASE).delay(function (d, i) { return i * 8; }).style("opacity", 0.5);
+
+      svg.append("g").selectAll("rect").data(graph.nodes).join("rect")
+        .attr("x", function (d) { return d.x0; }).attr("y", function (d) { return d.y0; }).attr("width", function (d) { return d.x1 - d.x0; }).attr("height", function (d) { return Math.max(1, d.y1 - d.y0); })
+        .style("fill", function (d) { return d.side === "P" ? (isTopC(d) ? "var(--red)" : "var(--blue-1)") : (ATL.indexOf(d.name) >= 0 ? "var(--grey-2)" : "var(--blue-1)"); });
+
+      var showLabel = function (d) { return d.y1 - d.y0 >= (narrow ? 9 : 11) || d.value > 1; };
+      svg.append("g").selectAll("text").data(graph.nodes.filter(showLabel)).join("text").attr("class", "lab")
+        .attr("x", function (d) { return d.side === "T" ? d.x0 - 8 : d.x1 + 8; }).attr("y", function (d) { return (d.y0 + d.y1) / 2; }).attr("dy", "0.35em")
+        .attr("text-anchor", function (d) { return d.side === "T" ? "end" : "start"; })
+        .each(function (d) {
+          var t = d3.select(this), nm = d.side === "P" ? NAMES[d.name] : d.name;
+          t.append("tspan").text(nm + " "); t.append("tspan").attr("class", "v").text(fmt(d.value, 1));
+        });
+
+      lk.on("pointerenter pointermove pointerdown", function (ev, d) {
+        var r = host.getBoundingClientRect();
+        var cv = byC.get(d.c), tv = byT.get(d.term);
+        tip.show(R.tipHTML({ title: d.term + " → " + NAMES[d.c], value: fmt(d.value, 2), unit: "mld m³",
+          rows: [["Quota del terminale", fmt(d.value / tv * 100, 0) + "%"], ["Quota del paese", fmt(d.value / cv * 100, 0) + "%"]] }), ev.clientX - r.left, ev.clientY - r.top);
+        lk.style("opacity", function (x) { return x === d ? 0.9 : 0.12; });
+      }).on("pointerleave", function (ev) { if (ev.pointerType === "mouse") { tip.hide(); lk.style("opacity", 0.5); } });
+    });
+  }).catch(function (e) { console.error(e); });
+})();
+</script>
+</body>
+</html>

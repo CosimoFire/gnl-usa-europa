@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Il gas liquefatto americano che arriva in Europa – Radar QN</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,400;6..72,700&display=swap">
+<link rel="stylesheet" href="../assets/radar.css">
+<script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
+<script src="https://cdn.jsdelivr.net/npm/topojson-client@3"></script>
+<script src="../assets/radar.js"></script>
+<style>
+  .land { fill: var(--grey-5); stroke: var(--bg); stroke-width: .6; }
+  .land.dest { fill: var(--blue-5); }
+  .flow { fill: none; stroke-linecap: round; transition: opacity .15s; }
+  .lab { font-size: 11.5px; fill: var(--text); paint-order: stroke; stroke: var(--bg); stroke-width: 3px; stroke-linejoin: round; font-weight: 600; }
+  .lab small, .lab .v { font-weight: 400; fill: var(--muted); }
+  .bars { margin-top: 6px; }
+  .brow { display: grid; grid-template-columns: 112px 1fr 64px; align-items: center; gap: 8px; height: 22px; font-size: 13px; }
+  .brow .n { color: var(--text); }
+  .brow .t { height: 14px; position: relative; }
+  .brow .t i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--blue); border-radius: 0 2px 2px 0; }
+  .brow .v { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+  @media (max-width: 520px) { .brow { grid-template-columns: 92px 1fr 54px; } }
+</style>
+</head>
+<body>
+<main class="radar">
+  <header>
+    <h1 class="r-title">Il gas americano che attraversa l'Atlantico<br>Più della metà del GNL Usa va in Europa</h1>
+    <p class="r-sub">Esportazioni di gas naturale liquefatto (GNL) dagli Stati Uniti verso l'Europa, gennaio–settembre 2026, miliardi di metri cubi</p>
+  </header>
+
+  <div class="r-big" id="big" aria-hidden="true">
+    <span class="r-big__num" id="big-num">&nbsp;</span>
+    <span class="r-big__label" id="big-label"></span>
+  </div>
+
+  <figure class="r-chart" id="mappa">
+    <p class="r-chart__head">Dai terminali americani ai paesi europei</p>
+    <p class="r-chart__sub">Lo spessore delle linee è proporzionale ai volumi</p>
+  </figure>
+
+  <figure class="r-chart" id="classifica">
+    <p class="r-chart__head">I primi acquirenti europei</p>
+    <div class="bars" id="bars"></div>
+  </figure>
+
+  <footer class="r-foot">
+    <span>Fonte: US Department of Energy, Natural Gas Imports and Exports Monthly (ottobre 2026), dati per carico. Europa = Ue, Regno Unito e Turchia; 1 miliardo di piedi cubi = 0,0283 miliardi di m³</span>
+    <span>Elaborazione Radar – QN</span>
+  </footer>
+</main>
+
+<script>
+(function () {
+  var R = Radar, fmt = R.fmt;
+  var NAMES = { "Netherlands": "Paesi Bassi", "Italy": "Italia", "France": "Francia", "Spain": "Spagna", "Germany": "Germania", "United Kingdom": "Regno Unito", "Poland": "Polonia", "Turkiye": "Turchia", "Belgium": "Belgio", "Greece": "Grecia", "Portugal": "Portogallo", "Croatia": "Croazia", "Lithuania": "Lituania", "Finland": "Finlandia", "Malta": "Malta" };
+  var ATLAS = { "Turkiye": "Turkey" };
+  // punto di arrivo: baricentro approssimato del paese o suo principale porto (lon, lat)
+  var DEST = { "Netherlands": [4.5, 52.1], "Italy": [12.2, 43.4], "France": [2.4, 47.0], "Spain": [-3.7, 40.2], "Germany": [10.3, 51.0], "United Kingdom": [-1.8, 52.6], "Poland": [19.4, 52.0], "Turkiye": [33.0, 39.2], "Belgium": [4.6, 50.6], "Greece": [22.5, 39.4], "Portugal": [-8.0, 39.6], "Croatia": [15.6, 45.2], "Lithuania": [23.9, 55.3], "Finland": [25.7, 62.8], "Malta": [14.4, 35.9] };
+  var ORIG = { Golfo: [-91.5, 29.9], Atlantico: [-76.4, 38.4] };
+
+  Promise.all([R.loadCSV("../data/flussi-gnl-europa-2026.csv"), d3.json("../data/world-110m.json")]).then(function (res) {
+    var rows = res[0].map(function (r) {
+      return { c: r["Paese"], g: R.num(r["Golfo"]) || 0, a: R.num(r["Atlantico"]) || 0 }; // Messico (Altamira) escluso: non è un export USA
+    }).map(function (d) { d.t = d.g + d.a; return d; }).sort(function (a, b) { return b.t - a.t; });
+    var total = d3.sum(rows, function (d) { return d.t; });
+    var gulfTot = d3.sum(rows, function (d) { return d.g; });
+    var top = rows[0];
+    var world = res[1];
+    var land = topojson.feature(world, world.objects.countries).features;
+    var destNames = {}; rows.forEach(function (d) { destNames[ATLAS[d.c] || d.c] = d; });
+
+    d3.select("#big-label").text("miliardi di m³ di GNL americano verso l'Europa in nove mesi. Il " + fmt(gulfTot / total * 100, 0) + "% parte dalla costa del Golfo; primo cliente " + NAMES[top.c] + " (" + fmt(top.t, 1) + ")");
+    var bigNum = d3.select("#big-num"), f1 = function (v) { return fmt(v, 1); };
+    if (R.reduced) bigNum.text(f1(total));
+    else { bigNum.text(f1(0)); R.onFirstView(document.getElementById("big"), function () { R.countUp(bigNum, total, f1, "play"); }); }
+
+    // ---------- classifica ----------
+    var mx = d3.max(rows, function (d) { return d.t; });
+    d3.select("#bars").html(rows.map(function (d, i) {
+      return '<div class="brow"><span class="n">' + NAMES[d.c] + '</span><span class="t"><i style="width:' + (d.t / mx * 100) + '%;' + (i === 0 ? "background:var(--red)" : "") + '"></i></span><span class="v">' + fmt(d.t, 1) + "</span></div>";
+    }).join(""));
+
+    // ---------- mappa ----------
+    var host = document.getElementById("mappa");
+    var tip = R.tooltip(host);
+    R.dismissOutside(host, function () { tip.hide(); host.querySelectorAll(".flow").forEach(function (n) { n.style.opacity = null; }); });
+
+    R.responsive(host, function (W, phase) {
+      var narrow = R.isNarrow(W);
+      var H = Math.round(narrow ? W * 0.95 : W * 0.62);
+      d3.select(host).select("svg").remove();
+      var svg = d3.select(host).append("svg").attr("width", W).attr("height", H).attr("viewBox", [0, 0, W, H].join(" "))
+        .style("overflow", "hidden").attr("role", "img").attr("aria-label", "Mappa dei flussi di GNL dagli Stati Uniti all'Europa nel 2026: " + fmt(total, 1) + " miliardi di metri cubi, primo paese " + NAMES[top.c]);
+      svg.append("title").text("Flussi di GNL dagli Stati Uniti all'Europa, gennaio–settembre 2026");
+
+      var pts = { type: "MultiPoint", coordinates: [ORIG.Golfo, ORIG.Atlantico, [-8, 38], [33, 40], [25, 62], [-3, 55]] };
+      var proj = d3.geoAzimuthalEqualArea().rotate([28, -46]).fitExtent(narrow ? [[40, 44], [W - 8, H - 24]] : [[60, 14], [W - 160, H - 30]], pts);
+      var path = d3.geoPath(proj);
+      var g = svg.append("g");
+      g.selectAll("path").data(land).join("path").attr("class", function (d) { return "land" + (destNames[d.properties.name] ? " dest" : ""); }).attr("d", path);
+
+      var wScale = d3.scaleSqrt().domain([0, mx]).range([0.8, narrow ? 9 : 13]);
+      var flows = [];
+      rows.forEach(function (d) {
+        [["g", "Golfo", "var(--blue)"], ["a", "Atlantico", "var(--grey-3)"]].forEach(function (k) {
+          if (d[k[0]] > 0.05) flows.push({ d: d, v: d[k[0]], o: k[1], col: d.c === top.c && k[0] === "g" ? "var(--red)" : k[2] });
+        });
+      });
+      flows.sort(function (a, b) { return b.v - a.v; });
+      function arc(f) {
+        var a = proj(ORIG[f.o]), b = proj(DEST[f.d.c]);
+        var mx_ = (a[0] + b[0]) / 2, my_ = (a[1] + b[1]) / 2, dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy);
+        var bend = (f.o === "Golfo" ? 0.22 : 0.16) * len;
+        return "M" + a + "Q" + (mx_ - dy / len * bend) + "," + (my_ + dx / len * bend) + " " + b;
+      }
+      var fl = svg.append("g").selectAll("path").data(flows).join("path").attr("class", "flow")
+        .attr("d", arc).style("stroke", function (f) { return f.col; }).attr("stroke-width", function (f) { return wScale(f.v); }).style("opacity", 0.62);
+      fl.each(function () { this.__len = this.getTotalLength(); });
+      if (phase === "pre") fl.attr("stroke-dasharray", function () { return this.__len; }).attr("stroke-dashoffset", function () { return this.__len; });
+      if (phase === "play") fl.attr("stroke-dasharray", function () { return this.__len; }).attr("stroke-dashoffset", function () { return this.__len; })
+        .transition().duration(R.DUR + 450).ease(R.EASE).delay(function (f, i) { return i * 25; }).attr("stroke-dashoffset", 0)
+        .on("end", function () { d3.select(this).attr("stroke-dasharray", null); });
+
+      // origini
+      var og = svg.append("g");
+      [["Golfo", "Costa del Golfo", gulfTot], ["Atlantico", "Cove Point, Elba", d3.sum(rows, function (d) { return d.a; })]].forEach(function (o) {
+        var p = proj(ORIG[o[0]]);
+        og.append("circle").attr("cx", p[0]).attr("cy", p[1]).attr("r", 4).style("fill", o[0] === "Golfo" ? "var(--blue)" : "var(--grey-3)").style("stroke", "var(--bg)").attr("stroke-width", 1.5);
+      });
+      var pg = proj(ORIG.Golfo), pa = proj(ORIG.Atlantico);
+      og.append("text").attr("class", "lab").attr("x", pg[0] - 6).attr("y", pg[1] + 20).attr("text-anchor", "start").text("Terminali del Golfo");
+      og.append("text").attr("class", "lab").attr("x", pg[0] - 6).attr("y", pg[1] + 33).attr("text-anchor", "start").append("tspan").attr("class", "v").text(fmt(gulfTot, 1) + " mld m³");
+      if (!narrow) og.append("text").attr("class", "lab").attr("x", pa[0] + 8).attr("y", pa[1] - 8).text("Cove Point");
+
+      // etichette dei paesi con anti-sovrapposizione verticale
+      var shown = rows.filter(function (d, i) { return narrow ? ["Netherlands", "Spain", "Italy"].indexOf(d.c) >= 0 : i < 10; }).map(function (d) {
+        var p = proj(DEST[d.c]); return { d: d, x: p[0], y: p[1], ly: p[1] };
+      });
+      shown.sort(function (a, b) { return a.y - b.y; });
+      var gap = 13.5;
+      for (var it = 0; it < 40; it++) for (var i = 1; i < shown.length; i++) {
+        var dlt = shown[i].ly - shown[i - 1].ly;
+        if (dlt < gap) { var s = (gap - dlt) / 2; shown[i - 1].ly -= s; shown[i].ly += s; }
+      }
+      var lx = narrow ? null : Math.max.apply(null, shown.map(function (s) { return s.x; })) + 16;
+      var lg = svg.append("g");
+      shown.forEach(function (s) {
+        var x = narrow ? s.x + 5 : lx, anchor = "start";
+        if (narrow && s.x > W - 90) { x = s.x - 6; anchor = "end"; }
+        if (!narrow) lg.append("line").attr("x1", s.x).attr("y1", s.y).attr("x2", lx - 4).attr("y2", s.ly - 4).style("stroke", "var(--grey-3)").attr("stroke-width", 0.5);
+        lg.append("circle").attr("cx", s.x).attr("cy", s.y).attr("r", 2.2).style("fill", s.d.c === top.c ? "var(--red)" : "var(--blue-1)");
+        var t = lg.append("text").attr("class", "lab").attr("x", x).attr("y", narrow ? s.y - 4 : s.ly).attr("text-anchor", anchor);
+        t.append("tspan").text(NAMES[s.d.c] + " ");
+        t.append("tspan").attr("class", "v").text(fmt(s.d.t, 1));
+      });
+
+      // tooltip su ogni flusso (linea più larga invisibile per il tocco)
+      var hit = svg.append("g").selectAll("path").data(flows).join("path").attr("d", arc).style("fill", "none").style("stroke", "transparent")
+        .attr("stroke-width", function (f) { return Math.max(14, wScale(f.v) + 8); }).style("cursor", "pointer");
+      function tipFor(f, ev) {
+        var r = host.getBoundingClientRect();
+        var d = f.d;
+        tip.show(R.tipHTML({ title: NAMES[d.c], value: fmt(d.t, 1), unit: "mld m³",
+          rows: [["Dal Golfo del Messico", fmt(d.g, 1)], ["Da Cove Point ed Elba", fmt(d.a, 1)], ["Quota sull'Europa", fmt(d.t / total * 100, 1) + "%"]] }),
+          ev.clientX - r.left, ev.clientY - r.top);
+        fl.style("opacity", function (x) { return x.d === d ? 0.9 : 0.12; });
+      }
+      hit.on("pointerenter pointermove pointerdown", tipFor)
+        .on("pointerleave", function (ev) { if (ev.pointerType === "mouse") { tip.hide(); fl.style("opacity", 0.62); } });
+
+      // chiave
+      var key = svg.append("g").attr("transform", "translate(" + (narrow ? 8 : W - 140) + "," + (narrow ? 14 : H - 38) + ")");
+      [["var(--blue)", "Dal Golfo del Messico"], ["var(--grey-3)", "Dalla costa atlantica"]].forEach(function (k, i) {
+        key.append("line").attr("x1", 0).attr("x2", 16).attr("y1", i * 15).attr("y2", i * 15).style("stroke", k[0]).attr("stroke-width", 3);
+        key.append("text").attr("class", "lab").attr("x", 22).attr("y", i * 15 + 4).style("font-weight", 400).text(k[1]);
+      });
+    });
+  }).catch(function (e) { R.fail && R.fail(document.getElementById("mappa"), e); console.error(e); });
+})();
+</script>
+</body>
+</html>
