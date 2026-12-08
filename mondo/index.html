@@ -90,13 +90,13 @@
       };
       var grp = function (c) { var a = area(c); return a === "Europa" ? (NORD.indexOf(c) >= 0 ? "nord" : "med") : a === "Asia" ? "asia" : a === "Americhe" ? "ame" : "afr"; };
       var gv = d3.rollup(rows, function (v) { return d3.sum(v, function (d) { return d.t; }); }, function (d) { return grp(d.c); });
-      var wScale = d3.scaleSqrt().domain([0, d3.max(Array.from(gv.values()))]).range([3, narrow ? 20 : 34]);
+      var wScale = d3.scaleSqrt().domain([0, d3.max(Array.from(gv.values()))]).range([1.8, narrow ? 8 : 15]);
       var flows = Object.keys(ROUTES).map(function (k) { return { k: k, r: ROUTES[k], v: gv.get(k) || 0 }; }).sort(function (a, b) { return b.v - a.v; });
       var tmp = svg.append("path").style("display", "none");
       var line = d3.line().curve(d3.curveCatmullRom.alpha(0.5));
       function arrow(f) {
         var pr = f.r.pts.map(function (p) { return proj(p); });
-        tmp.attr("d", line(pr)); var Lt = tmp.node().getTotalLength(), w = wScale(f.v), N = 120, head = Math.max(10, w * 0.9), hl = head * 1.5;
+        tmp.attr("d", line(pr)); var Lt = tmp.node().getTotalLength(), w = wScale(f.v), N = 120, head = Math.max(7, w * 0.9), hl = head * 1.5;
         var tE = Math.max(0.5, 1 - hl / Lt);
         function at(t) { var p = tmp.node().getPointAtLength(t * Lt), q = tmp.node().getPointAtLength(Math.min(Lt, t * Lt + 1.5)), r = tmp.node().getPointAtLength(Math.max(0, t * Lt - 1.5)), dx = q.x - r.x, dy = q.y - r.y, l = Math.hypot(dx, dy) || 1; return { p: [p.x, p.y], n: [-dy / l, dx / l] }; }
         var L = [], Rr = [];
