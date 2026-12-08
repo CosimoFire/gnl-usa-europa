@@ -36,8 +36,8 @@
   </figure>
 
   <figure class="r-chart" id="mondo">
-    <p class="r-chart__head">Le rotte verso le quattro aree</p>
-    <p class="r-chart__sub">La larghezza delle frecce è proporzionale ai volumi. Rotte in linea d'aria, non quelle reali delle navi</p>
+    <p class="r-chart__head">Le rotte marittime dal Golfo del Messico</p>
+    <p class="r-chart__sub">La larghezza delle frecce è proporzionale ai volumi. Rotte indicative delle navi: Atlantico e Gibilterra per l'Europa, Capo di Buona Speranza per l'Asia</p>
   </figure>
   <footer class="r-foot">
     <span>Fonte: US Department of Energy, Natural Gas Imports and Exports Monthly (ottobre 2026), dati per carico; terminali del Golfo del Messico. 1 miliardo di piedi cubi = 0,0283 miliardi di m³</span>
@@ -71,36 +71,49 @@
     var host = document.getElementById("mondo"), tip = R.tooltip(host);
     R.dismissOutside(host, function () { tip.hide(); });
     R.responsive(host, function (W, phase) {
-      var narrow = R.isNarrow(W), H = Math.round(W * (narrow ? 0.62 : 0.5));
+      var narrow = R.isNarrow(W), H = Math.round(W * (narrow ? 0.8 : 0.58));
       d3.select(host).select("svg").remove();
       var svg = d3.select(host).append("svg").attr("width", W).attr("height", H).style("overflow", "hidden").attr("role", "img")
         .attr("aria-label", "Mappa del mondo con le quattro aree di destinazione del GNL dal Golfo del Messico: " + fmt(total, 1) + " miliardi di metri cubi, il " + fmt(eu * 100, 0) + "% verso l'Europa");
       svg.append("title").text("Rotte del GNL dal Golfo del Messico nel mondo, 2026");
-      var proj = d3.geoEqualEarth().rotate([-10, 0]).fitExtent([[6, 0], [W - 6, H]], { type: "MultiPoint", coordinates: [[-130, 65], [165, 65], [-130, -30], [165, -30]] });
+      var proj = d3.geoEqualEarth().rotate([-10, 0]).fitExtent([[6, 0], [W - 6, H]], { type: "MultiPoint", coordinates: [[-130, 62], [165, 62], [-130, -44], [165, -44]] });
       var path = d3.geoPath(proj);
       svg.append("g").selectAll("path").data(land).join("path").attr("class", "land").attr("d", path);
-      var AXY = { "Europa": [12, 48], "Asia": [112, 28], "Africa e Medio Oriente": [31, 29], "Americhe": [-48, -14] };
-      var wScale = d3.scaleSqrt().domain([0, d3.max(order, function (k) { return by.get(k); })]).range([3, narrow ? 24 : 42]);
-      var flows = order.map(function (k) { return { d: { c: k, t: by.get(k), area: k } }; });
-      var col = function (k) { return colors[k]; };
-      function ctrl(f) {
-        var a = proj(ORIG), b = proj(AXY[f.d.c]), dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy), bend = 0.2 * len * (dx > 0 ? 1 : -1);
-        return { a: a, b: b, c: [(a[0] + b[0]) / 2 + dy / len * bend, (a[1] + b[1]) / 2 - dx / len * bend] };
-      }
+      var NORD = ["Netherlands", "Germany", "Belgium", "United Kingdom", "Poland", "Lithuania", "Finland", "France", "Portugal"];
+      var FL = [[-86, 26.5], [-82, 24.3]];
+      var ROUTES = {
+        "nord": { n: "Europa del Nord e Atlantico", col: "var(--blue-1)", pts: [ORIG].concat(FL, [[-70, 30], [-50, 37], [-30, 44], [-12, 48.5], [-4, 50], [1, 51.4], [3.5, 53]]), lab: [-10, -26, "middle"] },
+        "med": { n: "Mediterraneo e Turchia", col: "var(--blue-2)", pts: [ORIG].concat(FL, [[-70, 30], [-50, 35], [-30, 37.5], [-12, 36], [-5.6, 35.9], [2, 38], [10, 38.5], [18, 37.2]]), lab: [-8, 34, "end"] },
+        "afr": { n: "Africa e Medio Oriente", col: "var(--grey-2)", pts: [ORIG].concat(FL, [[-70, 30], [-50, 35], [-30, 36.5], [-12, 35.5], [-5.6, 35.9], [10, 37.3], [22, 34.8], [31, 32.3]]), lab: [10, 22, "start"] },
+        "asia": { n: "Asia", col: "var(--blue-3)", pts: [ORIG].concat(FL, [[-65, 20], [-42, 4], [-20, -15], [0, -32], [18, -37.5], [42, -34], [70, -25], [95, -12], [112, -7], [120, 4], [125, 20], [129, 31]]), lab: [-10, 16, "end"] },
+        "ame": { n: "Americhe", col: "var(--grey-4)", pts: [ORIG].concat(FL, [[-74, 18], [-62, 11], [-46, 0], [-34, -12]]), lab: [10, 4, "start"] }
+      };
+      var grp = function (c) { var a = area(c); return a === "Europa" ? (NORD.indexOf(c) >= 0 ? "nord" : "med") : a === "Asia" ? "asia" : a === "Americhe" ? "ame" : "afr"; };
+      var gv = d3.rollup(rows, function (v) { return d3.sum(v, function (d) { return d.t; }); }, function (d) { return grp(d.c); });
+      var wScale = d3.scaleSqrt().domain([0, d3.max(Array.from(gv.values()))]).range([3, narrow ? 20 : 34]);
+      var flows = Object.keys(ROUTES).map(function (k) { return { k: k, r: ROUTES[k], v: gv.get(k) || 0 }; }).sort(function (a, b) { return b.v - a.v; });
+      var tmp = svg.append("path").style("display", "none");
+      var line = d3.line().curve(d3.curveCatmullRom.alpha(0.5));
       function arrow(f) {
-        var k = ctrl(f), w = wScale(f.d.t), N = 40, len = Math.hypot(k.b[0] - k.a[0], k.b[1] - k.a[1]), head = Math.max(10, w * 0.9), tEnd = 1 - head * 1.4 / len;
-        function P(t) { var u = 1 - t; return [u * u * k.a[0] + 2 * u * t * k.c[0] + t * t * k.b[0], u * u * k.a[1] + 2 * u * t * k.c[1] + t * t * k.b[1]]; }
-        function Nn(t) { var u = 1 - t, dx = 2 * u * (k.c[0] - k.a[0]) + 2 * t * (k.b[0] - k.c[0]), dy = 2 * u * (k.c[1] - k.a[1]) + 2 * t * (k.b[1] - k.c[1]), l = Math.hypot(dx, dy); return [-dy / l, dx / l]; }
+        var pr = f.r.pts.map(function (p) { return proj(p); });
+        tmp.attr("d", line(pr)); var Lt = tmp.node().getTotalLength(), w = wScale(f.v), N = 120, head = Math.max(10, w * 0.9), hl = head * 1.5;
+        var tE = Math.max(0.5, 1 - hl / Lt);
+        function at(t) { var p = tmp.node().getPointAtLength(t * Lt), q = tmp.node().getPointAtLength(Math.min(Lt, t * Lt + 1.5)), r = tmp.node().getPointAtLength(Math.max(0, t * Lt - 1.5)), dx = q.x - r.x, dy = q.y - r.y, l = Math.hypot(dx, dy) || 1; return { p: [p.x, p.y], n: [-dy / l, dx / l] }; }
         var L = [], Rr = [];
-        for (var i = 0; i <= N; i++) { var t = i / N * tEnd, p = P(t), n = Nn(t), hw = (0.3 + 0.7 * Math.pow(i / N, 0.6)) * w / 2; L.push([p[0] + n[0] * hw, p[1] + n[1] * hw]); Rr.push([p[0] - n[0] * hw, p[1] - n[1] * hw]); }
-        var pe = P(tEnd), ne = Nn(tEnd), hh = Math.max(head, w * 0.85);
-        var pts = L.concat([[pe[0] + ne[0] * hh, pe[1] + ne[1] * hh], k.b, [pe[0] - ne[0] * hh, pe[1] - ne[1] * hh]]).concat(Rr.reverse());
+        for (var i = 0; i <= N; i++) { var o = at(i / N * tE), hw = (0.28 + 0.72 * Math.pow(i / N, 0.55)) * w / 2; L.push([o.p[0] + o.n[0] * hw, o.p[1] + o.n[1] * hw]); Rr.push([o.p[0] - o.n[0] * hw, o.p[1] - o.n[1] * hw]); }
+        var e = at(tE), tp = tmp.node().getPointAtLength(Lt), hh = Math.max(head, w * 0.85);
+        var pts = L.concat([[e.p[0] + e.n[0] * hh, e.p[1] + e.n[1] * hh], [tp.x, tp.y], [e.p[0] - e.n[0] * hh, e.p[1] - e.n[1] * hh]]).concat(Rr.reverse());
+        f.tip = [tp.x, tp.y];
         return "M" + pts.map(function (q) { return q[0].toFixed(1) + "," + q[1].toFixed(1); }).join("L") + "Z";
       }
-      var fl = svg.append("g").selectAll("path").data(flows).join("path").attr("class", "flow").attr("d", arrow).style("fill", function (f) { return col(f.d.c); })
-        .style("stroke", "var(--bg)").attr("stroke-width", 1).style("stroke-linejoin", "round").style("opacity", 0.88);
+      var fl = svg.append("g").selectAll("path").data(flows).join("path").attr("class", "flow").attr("d", arrow).style("fill", function (f) { return f.r.col; })
+        .style("stroke", "var(--bg)").attr("stroke-width", 1).style("stroke-linejoin", "round").style("opacity", 0.9);
+      tmp.remove();
       if (phase === "pre") fl.style("opacity", 0);
-      if (phase === "play") fl.style("opacity", 0).transition().duration(R.DUR + 300).ease(R.EASE).delay(function (f, i) { return i * 60; }).style("opacity", 0.88);
+      if (phase === "play") fl.style("opacity", 0).transition().duration(R.DUR + 300).ease(R.EASE).delay(function (f, i) { return i * 70; }).style("opacity", 0.9);
+      svg.append("g").selectAll("text").data(flows).join("text").attr("class", "lab")
+        .attr("x", function (f) { return f.tip[0] + f.r.lab[0]; }).attr("y", function (f) { return f.tip[1] + f.r.lab[1]; }).attr("text-anchor", function (f) { return f.r.lab[2]; })
+        .each(function (f) { var t = d3.select(this); t.append("tspan").text(f.r.n + " "); t.append("tspan").attr("class", "v").text(fmt(f.v, 1)); });
       var pg = proj(ORIG);
       svg.append("circle").attr("cx", pg[0]).attr("cy", pg[1]).attr("r", 4).style("fill", "var(--blue)").style("stroke", "var(--bg)").attr("stroke-width", 1.5);
       svg.append("text").attr("class", "lab").attr("x", pg[0] - 4).attr("y", pg[1] + 20).text("Golfo del Messico");
@@ -109,11 +122,10 @@
         .attr("text-anchor", function (f) { return f.d.c === "Asia" ? "end" : "middle"; })
         .each(function (f) { var t = d3.select(this); t.append("tspan").text(f.d.c + " "); t.append("tspan").attr("class", "v").text(fmt(f.d.t, 1)); });
       fl.on("pointerenter pointermove pointerdown", function (ev, f) {
-        var b = host.getBoundingClientRect();
-        var top3 = rows.filter(function (r) { return area(r.c) === f.d.c; }).slice(0, 3);
-        tip.show(R.tipHTML({ title: f.d.c, value: fmt(f.d.t, 1), unit: "mld m³", rows: [["Quota sul totale", fmt(f.d.t / total * 100, 0) + "%"]].concat(top3.map(function (r) { return [IT[r.c], fmt(r.t, 1)]; })) }), ev.clientX - b.left, ev.clientY - b.top);
+        var bb = host.getBoundingClientRect(), top3 = rows.filter(function (r) { return grp(r.c) === f.k; }).slice(0, 3);
+        tip.show(R.tipHTML({ title: f.r.n, value: fmt(f.v, 1), unit: "mld m³", rows: [["Quota sul totale", fmt(f.v / total * 100, 0) + "%"]].concat(top3.map(function (r) { return [IT[r.c], fmt(r.t, 1)]; })) }), ev.clientX - bb.left, ev.clientY - bb.top);
         fl.style("opacity", function (x) { return x === f ? 1 : 0.15; });
-      }).on("pointerleave", function (ev) { if (ev.pointerType === "mouse") { tip.hide(); fl.style("opacity", 0.88); } });
+      }).on("pointerleave", function (ev) { if (ev.pointerType === "mouse") { tip.hide(); fl.style("opacity", 0.9); } });
     });
   });
 })();
