@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dove va il GNL americano nel mondo – Radar QN</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,400;6..72,700&display=swap">
+<link rel="stylesheet" href="../assets/radar.css">
+<script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
+<script src="https://cdn.jsdelivr.net/npm/topojson-client@3"></script>
+<script src="../assets/radar.js"></script>
+<style>
+  .land { fill: var(--grey-5); stroke: var(--bg); stroke-width: .5; }
+  .flow { transition: opacity .15s; }
+  .lab { font-size: 11.5px; fill: var(--text); font-weight: 600; paint-order: stroke; stroke: var(--bg); stroke-width: 3px; stroke-linejoin: round; }
+  .lab .v { font-weight: 400; fill: var(--muted); }
+  .split { display: flex; height: 26px; gap: 2px; margin: 6px 0 8px; }
+  .split div { display: flex; align-items: center; padding: 0 8px; font-size: 12px; font-weight: 600; color: #fff; white-space: nowrap; overflow: hidden; border-radius: 2px; }
+  .splitk { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; color: var(--muted); }
+  .splitk b { color: var(--text); font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<main class="radar">
+  <header>
+    <h1 class="r-title">Dove va il gas americano<br>Europa e Asia si dividono il GNL del Golfo</h1>
+    <p class="r-sub">Esportazioni di GNL dai terminali del Golfo del Messico per destinazione, gennaio–settembre 2026, miliardi di metri cubi</p>
+  </header>
+  <div class="r-big" id="big" aria-hidden="true"><span class="r-big__num" id="big-num">&nbsp;</span><span class="r-big__label" id="big-label"></span></div>
+
+  <figure class="r-chart" id="split">
+    <p class="r-chart__head">Per area di destinazione</p>
+    <div class="split" id="splitbar"></div><div class="splitk" id="splitk"></div>
+  </figure>
+
+  <figure class="r-chart" id="mondo">
+    <p class="r-chart__head">Le rotte verso le quattro aree</p>
+    <p class="r-chart__sub">La larghezza delle frecce è proporzionale ai volumi. Rotte in linea d'aria, non quelle reali delle navi</p>
+  </figure>
+  <footer class="r-foot">
+    <span>Fonte: US Department of Energy, Natural Gas Imports and Exports Monthly (ottobre 2026), dati per carico; terminali del Golfo del Messico. 1 miliardo di piedi cubi = 0,0283 miliardi di m³</span>
+    <span>Elaborazione Radar – QN</span>
+  </footer>
+</main>
+<script>
+(function () {
+  var R = Radar, fmt = R.fmt;
+  var IT = { "Netherlands": "Paesi Bassi", "Egypt": "Egitto", "Italy": "Italia", "France": "Francia", "Spain": "Spagna", "Germany": "Germania", "South Korea": "Corea del Sud", "Taiwan": "Taiwan", "Japan": "Giappone", "United Kingdom": "Regno Unito", "India": "India", "Poland": "Polonia", "Thailand": "Thailandia", "Turkiye": "Turchia", "Belgium": "Belgio", "Singapore": "Singapore", "Greece": "Grecia", "Dominican Republic": "Rep. Dominicana", "Bangladesh": "Bangladesh", "Portugal": "Portogallo", "Brazil": "Brasile", "Croatia": "Croazia", "Lithuania": "Lituania", "Chile": "Cile", "Colombia": "Colombia", "Panama": "Panama", "China": "Cina", "Finland": "Finlandia", "Senegal": "Senegal", "Jordan": "Giordania", "Jamaica": "Giamaica", "Indonesia": "Indonesia", "Argentina": "Argentina", "Pakistan": "Pakistan", "Malta": "Malta", "El Salvador": "El Salvador", "Vietnam": "Vietnam", "Honduras": "Honduras", "Philippines": "Filippine" };
+  var EU = ["Netherlands", "Italy", "France", "Spain", "Germany", "United Kingdom", "Poland", "Turkiye", "Belgium", "Greece", "Portugal", "Croatia", "Lithuania", "Finland", "Malta"];
+  var AS = ["South Korea", "Taiwan", "Japan", "India", "Thailand", "Singapore", "Bangladesh", "China", "Indonesia", "Pakistan", "Vietnam", "Philippines"];
+  var AF = ["Egypt", "Senegal", "Jordan"];
+  var XY = { "Netherlands": [4.8, 52.2], "Egypt": [31, 30], "Italy": [12.2, 43.4], "France": [2.4, 47], "Spain": [-3.7, 40.2], "Germany": [10.3, 51], "South Korea": [127.8, 36.5], "Taiwan": [121, 23.7], "Japan": [138, 36.5], "United Kingdom": [-1.8, 52.6], "India": [78, 21], "Poland": [19.4, 52], "Thailand": [101, 15], "Turkiye": [33, 39.2], "Belgium": [4.6, 50.6], "Singapore": [103.8, 1.35], "Greece": [22.5, 39.4], "Dominican Republic": [-70.2, 18.9], "Bangladesh": [90.3, 23.8], "Portugal": [-8, 39.6], "Brazil": [-47, -14], "Croatia": [15.6, 45.2], "Lithuania": [23.9, 55.3], "Chile": [-71, -33], "Colombia": [-74, 4], "Panama": [-80, 8.5], "China": [114, 30], "Finland": [25.7, 62.8], "Senegal": [-14.5, 14.5], "Jordan": [36.5, 31], "Jamaica": [-77.3, 18.1], "Indonesia": [110, -7], "Argentina": [-64, -34], "Pakistan": [69, 30], "Malta": [14.4, 35.9], "El Salvador": [-88.9, 13.7], "Vietnam": [106, 16], "Honduras": [-86.5, 14.8], "Philippines": [122, 12.5] };
+  var ORIG = [-91.5, 29.9];
+  var area = function (c) { return EU.indexOf(c) >= 0 ? "Europa" : AS.indexOf(c) >= 0 ? "Asia" : AF.indexOf(c) >= 0 ? "Africa e Medio Oriente" : "Americhe"; };
+
+  Promise.all([R.loadCSV("../data/flussi-gnl-mondo-golfo-2026.csv"), d3.json("../data/world-110m.json")]).then(function (res) {
+    var rows = res[0].map(function (r) { return { c: r["Paese"], t: R.num(r["Miliardi di m3"]) }; }).filter(function (d) { return d.t > 0; }).sort(function (a, b) { return b.t - a.t; });
+    var total = d3.sum(rows, function (d) { return d.t; });
+    var land = topojson.feature(res[1], res[1].objects.countries).features;
+    var by = d3.rollup(rows, function (v) { return d3.sum(v, function (d) { return d.t; }); }, function (d) { return area(d.c); });
+    var order = ["Europa", "Asia", "Africa e Medio Oriente", "Americhe"], colors = { "Europa": "var(--blue-1)", "Asia": "var(--blue-3)", "Africa e Medio Oriente": "var(--grey-2)", "Americhe": "var(--grey-4)" };
+    var eu = by.get("Europa") / total, as = by.get("Asia") / total;
+    d3.select("#big-label").text("miliardi di m³ esportati dal Golfo del Messico in nove mesi: il " + fmt(eu * 100, 0) + "% va in Europa, il " + fmt(as * 100, 0) + "% in Asia");
+    var bigNum = d3.select("#big-num"), f1 = function (v) { return fmt(v, 1); };
+    if (R.reduced) bigNum.text(f1(total)); else { bigNum.text(f1(0)); R.onFirstView(document.getElementById("big"), function () { R.countUp(bigNum, total, f1, "play"); }); }
+    d3.select("#splitbar").html(order.map(function (k) { var p = by.get(k) / total * 100; return '<div style="flex:' + p + ' 1 0;background:' + colors[k] + '">' + (p > 14 ? fmt(p, 0) + "%" : "") + "</div>"; }).join(""));
+    d3.select("#splitk").html(order.map(function (k) { return '<span><i class="sw" style="background:' + colors[k] + '"></i> ' + k + " <b>" + fmt(by.get(k), 1) + "</b></span>"; }).join(""));
+
+    var host = document.getElementById("mondo"), tip = R.tooltip(host);
+    R.dismissOutside(host, function () { tip.hide(); });
+    R.responsive(host, function (W, phase) {
+      var narrow = R.isNarrow(W), H = Math.round(W * (narrow ? 0.62 : 0.5));
+      d3.select(host).select("svg").remove();
+      var svg = d3.select(host).append("svg").attr("width", W).attr("height", H).style("overflow", "hidden").attr("role", "img")
+        .attr("aria-label", "Mappa del mondo con le quattro aree di destinazione del GNL dal Golfo del Messico: " + fmt(total, 1) + " miliardi di metri cubi, il " + fmt(eu * 100, 0) + "% verso l'Europa");
+      svg.append("title").text("Rotte del GNL dal Golfo del Messico nel mondo, 2026");
+      var proj = d3.geoEqualEarth().rotate([-10, 0]).fitExtent([[6, 0], [W - 6, H]], { type: "MultiPoint", coordinates: [[-130, 65], [165, 65], [-130, -30], [165, -30]] });
+      var path = d3.geoPath(proj);
+      svg.append("g").selectAll("path").data(land).join("path").attr("class", "land").attr("d", path);
+      var AXY = { "Europa": [12, 48], "Asia": [112, 28], "Africa e Medio Oriente": [31, 29], "Americhe": [-48, -14] };
+      var wScale = d3.scaleSqrt().domain([0, d3.max(order, function (k) { return by.get(k); })]).range([3, narrow ? 24 : 42]);
+      var flows = order.map(function (k) { return { d: { c: k, t: by.get(k), area: k } }; });
+      var col = function (k) { return colors[k]; };
+      function ctrl(f) {
+        var a = proj(ORIG), b = proj(AXY[f.d.c]), dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy), bend = 0.2 * len * (dx > 0 ? 1 : -1);
+        return { a: a, b: b, c: [(a[0] + b[0]) / 2 + dy / len * bend, (a[1] + b[1]) / 2 - dx / len * bend] };
+      }
+      function arrow(f) {
+        var k = ctrl(f), w = wScale(f.d.t), N = 40, len = Math.hypot(k.b[0] - k.a[0], k.b[1] - k.a[1]), head = Math.max(10, w * 0.9), tEnd = 1 - head * 1.4 / len;
+        function P(t) { var u = 1 - t; return [u * u * k.a[0] + 2 * u * t * k.c[0] + t * t * k.b[0], u * u * k.a[1] + 2 * u * t * k.c[1] + t * t * k.b[1]]; }
+        function Nn(t) { var u = 1 - t, dx = 2 * u * (k.c[0] - k.a[0]) + 2 * t * (k.b[0] - k.c[0]), dy = 2 * u * (k.c[1] - k.a[1]) + 2 * t * (k.b[1] - k.c[1]), l = Math.hypot(dx, dy); return [-dy / l, dx / l]; }
+        var L = [], Rr = [];
+        for (var i = 0; i <= N; i++) { var t = i / N * tEnd, p = P(t), n = Nn(t), hw = (0.3 + 0.7 * Math.pow(i / N, 0.6)) * w / 2; L.push([p[0] + n[0] * hw, p[1] + n[1] * hw]); Rr.push([p[0] - n[0] * hw, p[1] - n[1] * hw]); }
+        var pe = P(tEnd), ne = Nn(tEnd), hh = Math.max(head, w * 0.85);
+        var pts = L.concat([[pe[0] + ne[0] * hh, pe[1] + ne[1] * hh], k.b, [pe[0] - ne[0] * hh, pe[1] - ne[1] * hh]]).concat(Rr.reverse());
+        return "M" + pts.map(function (q) { return q[0].toFixed(1) + "," + q[1].toFixed(1); }).join("L") + "Z";
+      }
+      var fl = svg.append("g").selectAll("path").data(flows).join("path").attr("class", "flow").attr("d", arrow).style("fill", function (f) { return col(f.d.c); })
+        .style("stroke", "var(--bg)").attr("stroke-width", 1).style("stroke-linejoin", "round").style("opacity", 0.88);
+      if (phase === "pre") fl.style("opacity", 0);
+      if (phase === "play") fl.style("opacity", 0).transition().duration(R.DUR + 300).ease(R.EASE).delay(function (f, i) { return i * 60; }).style("opacity", 0.88);
+      var pg = proj(ORIG);
+      svg.append("circle").attr("cx", pg[0]).attr("cy", pg[1]).attr("r", 4).style("fill", "var(--blue)").style("stroke", "var(--bg)").attr("stroke-width", 1.5);
+      svg.append("text").attr("class", "lab").attr("x", pg[0] - 4).attr("y", pg[1] + 20).text("Golfo del Messico");
+      svg.append("g").selectAll("text").data(flows).join("text").attr("class", "lab").style("font-size", "13px")
+        .attr("x", function (f) { return proj(AXY[f.d.c])[0] + (f.d.c === "Americhe" ? 0 : 0); }).attr("y", function (f) { var y = proj(AXY[f.d.c])[1]; return f.d.c === "Europa" ? y - 46 : f.d.c === "Asia" ? y - 34 : f.d.c === "Americhe" ? y + 30 : y + 40; })
+        .attr("text-anchor", function (f) { return f.d.c === "Asia" ? "end" : "middle"; })
+        .each(function (f) { var t = d3.select(this); t.append("tspan").text(f.d.c + " "); t.append("tspan").attr("class", "v").text(fmt(f.d.t, 1)); });
+      fl.on("pointerenter pointermove pointerdown", function (ev, f) {
+        var b = host.getBoundingClientRect();
+        var top3 = rows.filter(function (r) { return area(r.c) === f.d.c; }).slice(0, 3);
+        tip.show(R.tipHTML({ title: f.d.c, value: fmt(f.d.t, 1), unit: "mld m³", rows: [["Quota sul totale", fmt(f.d.t / total * 100, 0) + "%"]].concat(top3.map(function (r) { return [IT[r.c], fmt(r.t, 1)]; })) }), ev.clientX - b.left, ev.clientY - b.top);
+        fl.style("opacity", function (x) { return x === f ? 1 : 0.15; });
+      }).on("pointerleave", function (ev) { if (ev.pointerType === "mouse") { tip.hide(); fl.style("opacity", 0.88); } });
+    });
+  });
+})();
+</script>
+</body>
+</html>
