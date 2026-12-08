@@ -72,7 +72,7 @@
     R.dismissOutside(host, function () { tip.hide(); });
     R.responsive(host, function (W, phase) {
       var narrow = R.isNarrow(W), H = Math.round(W * (narrow ? 0.8 : 0.58));
-      d3.select(host).select("svg").remove();
+      d3.select(host).select("svg").remove(); d3.select(host).select(".mkey").remove();
       var svg = d3.select(host).append("svg").attr("width", W).attr("height", H).style("overflow", "hidden").attr("role", "img")
         .attr("aria-label", "Mappa del mondo con le quattro aree di destinazione del GNL dal Golfo del Messico: " + fmt(total, 1) + " miliardi di metri cubi, il " + fmt(eu * 100, 0) + "% verso l'Europa");
       svg.append("title").text("Rotte del GNL dal Golfo del Messico nel mondo, 2026");
@@ -111,12 +111,15 @@
       tmp.remove();
       if (phase === "pre") fl.style("opacity", 0);
       if (phase === "play") fl.style("opacity", 0).transition().duration(R.DUR + 300).ease(R.EASE).delay(function (f, i) { return i * 70; }).style("opacity", 0.9);
-      svg.append("g").selectAll("text").data(flows).join("text").attr("class", "lab")
+      if (narrow) {
+        d3.select(host).select(".mkey").remove();
+        d3.select(host).append("div").attr("class", "splitk mkey").style("margin-top", "10px").html(flows.map(function (f) { return '<span><i class="sw" style="background:' + f.r.col + '"></i> ' + f.r.n + " <b>" + fmt(f.v, 1) + "</b></span>"; }).join(""));
+      } else svg.append("g").selectAll("text").data(flows).join("text").attr("class", "lab")
         .attr("x", function (f) { return f.tip[0] + f.r.lab[0]; }).attr("y", function (f) { return f.tip[1] + f.r.lab[1]; }).attr("text-anchor", function (f) { return f.r.lab[2]; })
         .each(function (f) { var t = d3.select(this); t.append("tspan").text(f.r.n + " "); t.append("tspan").attr("class", "v").text(fmt(f.v, 1)); });
       var pg = proj(ORIG);
       svg.append("circle").attr("cx", pg[0]).attr("cy", pg[1]).attr("r", 4).style("fill", "var(--blue)").style("stroke", "var(--bg)").attr("stroke-width", 1.5);
-      svg.append("text").attr("class", "lab").attr("x", pg[0] - 4).attr("y", pg[1] + 20).text("Golfo del Messico");
+      svg.append("text").attr("class", "lab").attr("x", pg[0] - 4).attr("y", pg[1] + (narrow ? -9 : 20)).text(narrow ? "Golfo" : "Golfo del Messico");
       fl.on("pointerenter pointermove pointerdown", function (ev, f) {
         var bb = host.getBoundingClientRect(), top3 = rows.filter(function (r) { return grp(r.c) === f.k; }).slice(0, 3);
         tip.show(R.tipHTML({ title: f.r.n, value: fmt(f.v, 1), unit: "mld m³", rows: [["Quota sul totale", fmt(f.v / total * 100, 0) + "%"]].concat(top3.map(function (r) { return [IT[r.c], fmt(r.t, 1)]; })) }), ev.clientX - bb.left, ev.clientY - bb.top);
