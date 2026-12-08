@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Il gas americano sul globo – Radar QN</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,400;6..72,700&display=swap">
+<link rel="stylesheet" href="../assets/radar.css">
+<script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
+<script src="https://cdn.jsdelivr.net/npm/topojson-client@3"></script>
+<script src="../assets/radar.js"></script>
+<style>
+  .sea { fill: var(--bg); stroke: var(--grey-4); stroke-width: 1; }
+  .grat { fill: none; stroke: var(--grid); stroke-width: .5; }
+  .land { fill: var(--grey-5); stroke: var(--bg); stroke-width: .5; }
+  .land.dest { fill: var(--blue-5); }
+  .flow { fill: none; stroke-linecap: round; transition: opacity .15s; }
+  .lab { font-size: 12px; fill: var(--text); font-weight: 600; paint-order: stroke; stroke: var(--bg); stroke-width: 3px; stroke-linejoin: round; }
+  .lab .v { font-weight: 400; fill: var(--muted); }
+  .hint { font-size: 11px; fill: var(--muted); }
+  #globo svg { cursor: grab; touch-action: pan-y; }
+</style>
+</head>
+<body>
+<main class="radar">
+  <header>
+    <h1 class="r-title">Il gas americano sul globo<br>La rotta dal Golfo del Messico all'Europa</h1>
+    <p class="r-sub">Esportazioni di GNL dagli Stati Uniti verso l'Europa, gennaio–settembre 2026, miliardi di metri cubi</p>
+  </header>
+  <figure class="r-chart" id="globo">
+    <p class="r-chart__head">Rotte dei carichi verso i paesi europei</p>
+    <p class="r-chart__sub">Lo spessore delle linee è proporzionale ai volumi. Trascina il globo per ruotarlo</p>
+  </figure>
+  <footer class="r-foot">
+    <span>Fonte: US Department of Energy, Natural Gas Imports and Exports Monthly (ottobre 2026). Europa = Ue, Regno Unito e Turchia. Rotte in linea d'aria sulla circonferenza massima, non seguono le rotte reali delle navi</span>
+    <span>Elaborazione Radar – QN</span>
+  </footer>
+</main>
+<script>
+(function () {
+  var R = Radar, fmt = R.fmt;
+  var NAMES = { "Netherlands": "Paesi Bassi", "Italy": "Italia", "France": "Francia", "Spain": "Spagna", "Germany": "Germania", "United Kingdom": "Regno Unito", "Poland": "Polonia", "Turkiye": "Turchia", "Belgium": "Belgio", "Greece": "Grecia", "Portugal": "Portogallo", "Croatia": "Croazia", "Lithuania": "Lituania", "Finland": "Finlandia", "Malta": "Malta" };
+  var ATLAS = { "Turkiye": "Turkey" };
+  var DEST = { "Netherlands": [4.8, 52.2], "Italy": [12.2, 43.4], "France": [2.4, 47.0], "Spain": [-3.7, 40.2], "Germany": [10.3, 51.0], "United Kingdom": [-1.8, 52.6], "Poland": [19.4, 52.0], "Turkiye": [33.0, 39.2], "Belgium": [4.6, 50.6], "Greece": [22.5, 39.4], "Portugal": [-8.0, 39.6], "Croatia": [15.6, 45.2], "Lithuania": [23.9, 55.3], "Finland": [25.7, 62.8], "Malta": [14.4, 35.9] };
+  var ORIG = { Golfo: [-91.5, 29.9], Atlantico: [-76.4, 38.4] };
+
+  Promise.all([R.loadCSV("../data/flussi-gnl-europa-2026.csv"), d3.json("../data/world-110m.json")]).then(function (res) {
+    var rows = res[0].map(function (r) { return { c: r["Paese"], g: R.num(r["Golfo"]) || 0, a: R.num(r["Atlantico"]) || 0 }; })
+      .map(function (d) { d.t = d.g + d.a; return d; }).sort(function (a, b) { return b.t - a.t; });
+    var total = d3.sum(rows, function (d) { return d.t; }), mx = rows[0].t, topC = rows[0].c;
+    var land = topojson.feature(res[1], res[1].objects.countries).features;
+    var destNames = {}; rows.forEach(function (d) { destNames[ATLAS[d.c] || d.c] = 1; });
+    var flows = [];
+    rows.forEach(function (d) {
+      if (d.g > 0.05) flows.push({ d: d, v: d.g, o: "Golfo", col: d.c === topC ? "var(--red)" : "var(--blue)" });
+      if (d.a > 0.05) flows.push({ d: d, v: d.a, o: "Atlantico", col: "var(--grey-3)" });
+    });
+    flows.sort(function (a, b) { return b.v - a.v; });
+
+    var host = document.getElementById("globo"), tip = R.tooltip(host);
+    var rot = [44, -36], first = true;
+    R.responsive(host, function (W, phase) {
+      var narrow = R.isNarrow(W), side = narrow ? 0 : 150, S = Math.min(W - side, narrow ? W : 560), H = S + 8;
+      d3.select(host).select("svg").remove();
+      var svg = d3.select(host).append("svg").attr("width", W).attr("height", H).style("overflow", "hidden")
+        .attr("role", "img").attr("aria-label", "Globo con le rotte del GNL dagli Stati Uniti ai paesi europei, 2026: " + fmt(total, 1) + " miliardi di metri cubi, primo paese " + NAMES[topC]);
+      svg.append("title").text("Rotte del GNL dagli Stati Uniti all'Europa, 2026");
+      var cx = (W - side) / 2, r = S / 2 - 4;
+      var proj = d3.geoOrthographic().translate([cx, H / 2]).scale(r).rotate(rot).clipAngle(90);
+      var path = d3.geoPath(proj);
+      svg.append("path").datum({ type: "Sphere" }).attr("class", "sea").attr("d", path);
+      var gl = svg.append("path").datum(d3.geoGraticule10()).attr("class", "grat");
+      var lg = svg.append("g"), fg = svg.append("g"), tg = svg.append("g");
+      var wScale = d3.scaleSqrt().domain([0, mx]).range([0.8, narrow ? 7 : 11]);
+      var wy = narrow ? 3 : 6;
+      var landSel = lg.selectAll("path").data(land).join("path").attr("class", function (d) { return "land" + (destNames[d.properties.name] ? " dest" : ""); });
+      var line = function (f) { return { type: "LineString", coordinates: [ORIG[f.o], DEST[f.d.c]] }; };
+      var fl = fg.selectAll("path").data(flows).join("path").attr("class", "flow").style("stroke", function (f) { return f.col; })
+        .attr("stroke-width", function (f) { return wScale(f.v); }).style("opacity", 0.65);
+      // punti di origine e di arrivo
+      var ends = tg.selectAll("circle").data(rows.map(function (d) { return { k: d.c, p: DEST[d.c], col: d.c === topC ? "var(--red)" : "var(--blue-1)" }; })
+        .concat([{ k: "Golfo", p: ORIG.Golfo, col: "var(--blue)", big: 1 }, { k: "Atl", p: ORIG.Atlantico, col: "var(--grey-3)", big: 1 }])).join("circle")
+        .attr("r", function (d) { return d.big ? 4.5 : 2.4; }).style("fill", function (d) { return d.col; }).style("stroke", "var(--bg)").attr("stroke-width", 1);
+      var olab = tg.append("text").attr("class", "lab");
+      olab.append("tspan").text("Terminali del Golfo");
+      var labG = svg.append("g");
+      var top = rows.slice(0, narrow ? 3 : rows.length);
+      var labs = labG.selectAll("g").data(top).join("g");
+      labs.append("line").style("stroke", "var(--grey-3)").attr("stroke-width", 0.5);
+      labs.append("text").attr("class", "lab").each(function (d) {
+        var t = d3.select(this); t.append("tspan").text(NAMES[d.c] + " "); t.append("tspan").attr("class", "v").text(fmt(d.t, 1));
+      });
+
+      function draw() {
+        proj.rotate(rot);
+        svg.select(".sea").attr("d", path); gl.attr("d", path);
+        landSel.attr("d", path);
+        fl.attr("d", function (f) { return path(line(f)); });
+        var vis = function (p) { return d3.geoDistance(p, [-rot[0], -rot[1]]) < Math.PI / 2 - 0.05; };
+        ends.style("display", function (d) { return vis(d.p) ? null : "none"; }).attr("cx", function (d) { return proj(d.p)[0]; }).attr("cy", function (d) { return proj(d.p)[1]; });
+        var pg = proj(ORIG.Golfo);
+        olab.style("display", vis(ORIG.Golfo) ? null : "none").attr("x", pg[0] - 6).attr("y", pg[1] + 20).select("tspan").attr("x", pg[0] - 6);
+        // etichette: colonna a destra (desktop) con anti-sovrapposizione; su mobile accanto al punto
+        var items = top.filter(function (d) { return vis(DEST[d.c]); }).map(function (d) { var p = proj(DEST[d.c]); return { d: d, x: p[0], y: p[1], ly: p[1] }; }).sort(function (a, b) { return a.y - b.y; });
+        for (var it = 0; it < 60; it++) for (var i = 1; i < items.length; i++) {
+          var dl = items[i].ly - items[i - 1].ly; if (dl < 14) { var s = (14 - dl) / 2; items[i - 1].ly -= s; items[i].ly += s; }
+        }
+        var lx = W - side + 14, map = {}; items.forEach(function (it) { map[it.d.c] = it; });
+        labs.style("display", function (d) { return map[d.c] ? null : "none"; }).each(function (d) {
+          var it = map[d.c]; if (!it) return; var g = d3.select(this);
+          if (narrow) { g.select("text").attr("x", it.x + 5).attr("y", it.y - 5); g.select("line").attr("opacity", 0); }
+          else { g.select("text").attr("x", lx).attr("y", it.ly + 4); g.select("line").attr("opacity", 1).attr("x1", it.x).attr("y1", it.y).attr("x2", lx - 4).attr("y2", it.ly); }
+        });
+      }
+      draw();
+      if (phase === "pre") fl.style("opacity", 0);
+      if (phase === "play") fl.style("opacity", 0).transition().duration(R.DUR + 300).delay(function (f, i) { return i * 40; }).style("opacity", 0.65);
+
+      svg.call(d3.drag().on("start", function () { tip.hide(); }).on("drag", function (ev) {
+        rot = [rot[0] + ev.dx * 0.35, Math.max(-75, Math.min(75, rot[1] - ev.dy * 0.35))]; draw();
+      }));
+      fl.on("pointerenter pointermove", function (ev, f) {
+        var b = host.getBoundingClientRect(), d = f.d;
+        tip.show(R.tipHTML({ title: NAMES[d.c], value: fmt(f.v, 1), unit: "mld m³", rows: [["Origine", f.o === "Golfo" ? "Golfo del Messico" : "Cove Point, Elba"], ["Totale paese", fmt(d.t, 1)]] }), ev.clientX - b.left, ev.clientY - b.top);
+        fl.style("opacity", function (x) { return x === f ? 0.95 : 0.15; });
+      }).on("pointerleave", function () { tip.hide(); fl.style("opacity", 0.65); });
+      // legenda
+      var key = svg.append("g").attr("transform", "translate(" + (narrow ? 8 : W - side + 14) + "," + (narrow ? 16 : H - 44) + ")");
+      [["var(--blue)", "Dal Golfo del Messico"], ["var(--grey-3)", "Dalla costa atlantica"]].forEach(function (k, i) {
+        key.append("line").attr("x2", 16).attr("y1", i * 15).attr("y2", i * 15).style("stroke", k[0]).attr("stroke-width", 3);
+        key.append("text").attr("class", "lab").attr("x", 22).attr("y", i * 15 + 4).style("font-weight", 400).style("font-size", "11px").text(k[1]);
+      });
+    });
+  });
+})();
+</script>
+</body>
+</html>
